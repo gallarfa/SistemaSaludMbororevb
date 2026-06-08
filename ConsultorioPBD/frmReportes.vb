@@ -24,6 +24,8 @@ Public Class frmReportes
     Private obraSeleccionada As String = ""
     Private dtHistorialImpresion As DataTable
 
+    Private WithEvents printDocTurnos As New PrintDocument()
+
     Private Sub frmReportes_Load(ByVal sender As System.Object, ByVal e As System.EventArgs) Handles MyBase.Load
         ' Configurar filtros de fechas por defecto (último mes)
         dtpTurnosDesde.Value = DateTime.Today.AddMonths(-1)
@@ -35,6 +37,19 @@ Public Class frmReportes
 
         CargarComboProfesionales()
         LimpiarHistorialClinico()
+
+        ' Agregar Botón Imprimir Turnos dinámicamente
+        Dim btnPrintTurnos As New Button()
+        btnPrintTurnos.Name = "btnPrintTurnos"
+        btnPrintTurnos.Text = "Imprimir Reporte"
+        btnPrintTurnos.Location = New Point(680, 15)
+        btnPrintTurnos.Size = New Size(130, 32)
+        btnPrintTurnos.BackColor = Color.DarkSlateGray
+        btnPrintTurnos.ForeColor = Color.White
+        btnPrintTurnos.FlatStyle = FlatStyle.Flat
+        btnPrintTurnos.Font = New Font("Segoe UI", 10, FontStyle.Bold)
+        AddHandler btnPrintTurnos.Click, AddressOf btnPrintTurnos_Click
+        tabTurnos.Controls.Add(btnPrintTurnos)
     End Sub
 
     Private Sub CargarComboProfesionales()
@@ -381,5 +396,94 @@ Public Class frmReportes
         e.Graphics.DrawString("Este reporte de historia clínica es confidencial para uso exclusivo del personal de salud habilitado.", fFooter, Brushes.Gray, x + 100, y)
         y += 15
         e.Graphics.DrawString("Sistema de Salud Mbororé - Posadas, Misiones", fFooter, Brushes.Gray, x + 250, y)
+    End Sub
+
+    Private Sub btnPrintTurnos_Click(ByVal sender As Object, ByVal e As EventArgs)
+        If dgvTurnos.Rows.Count = 0 Then
+            MessageBox.Show("No hay turnos para imprimir. Realice una búsqueda primero.", "Aviso", MessageBoxButtons.OK, MessageBoxIcon.Warning)
+            Exit Sub
+        End If
+
+        Try
+            printPreviewHistorial.Document = printDocTurnos
+            printPreviewHistorial.WindowState = FormWindowState.Maximized
+            printPreviewHistorial.ShowDialog()
+        Catch ex As Exception
+            MessageBox.Show("Error al imprimir el reporte de turnos: " & ex.Message, "Error", MessageBoxButtons.OK, MessageBoxIcon.Error)
+        End Try
+    End Sub
+
+    Private Sub printDocTurnos_PrintPage(ByVal sender As Object, ByVal e As PrintPageEventArgs) Handles printDocTurnos.PrintPage
+        Dim fTitulo As New Font("Segoe UI", 16, FontStyle.Bold)
+        Dim fSub As New Font("Segoe UI", 12, FontStyle.Bold)
+        Dim fText As New Font("Segoe UI", 9, FontStyle.Regular)
+        Dim fTextBold As New Font("Segoe UI", 9, FontStyle.Bold)
+        Dim fFooter As New Font("Segoe UI", 8, FontStyle.Italic)
+
+        Dim x As Integer = 50
+        Dim y As Integer = 50
+        Dim width As Integer = 750
+        Dim pen As New Pen(Color.Black, 1)
+
+        ' Encabezado
+        e.Graphics.DrawString("CENTRO DE SALUD MBORORÉ", fTitulo, Brushes.DarkSlateGray, x + 200, y)
+        y += 35
+        e.Graphics.DrawString("Reporte General de Turnos Agendados", fSub, Brushes.Black, x + 195, y)
+        y += 30
+        e.Graphics.DrawLine(pen, x, y, x + width, y)
+        y += 15
+
+        ' Filtros y fecha
+        Dim selectedProf As ComboBoxItem = CType(cmbProfesional.SelectedItem, ComboBoxItem)
+        e.Graphics.DrawString("Profesional: " & selectedProf.Text, fTextBold, Brushes.Black, x, y)
+        e.Graphics.DrawString("Fecha Emisión: " & DateTime.Now.ToString("dd/MM/yyyy HH:mm"), fText, Brushes.Black, x + 450, y)
+        y += 20
+        e.Graphics.DrawString("Rango de fechas: Desde " & dtpTurnosDesde.Value.ToString("dd/MM/yyyy") & " hasta " & dtpTurnosHasta.Value.ToString("dd/MM/yyyy"), fText, Brushes.Black, x, y)
+        y += 30
+
+        ' Cabecera de Tabla
+        e.Graphics.DrawLine(pen, x, y, x + width, y)
+        y += 5
+        e.Graphics.DrawString("Fecha", fTextBold, Brushes.Black, x, y)
+        e.Graphics.DrawString("Hora", fTextBold, Brushes.Black, x + 90, y)
+        e.Graphics.DrawString("Paciente", fTextBold, Brushes.Black, x + 160, y)
+        e.Graphics.DrawString("Médico", fTextBold, Brushes.Black, x + 380, y)
+        e.Graphics.DrawString("Especialidad", fTextBold, Brushes.Black, x + 560, y)
+        e.Graphics.DrawString("Estado", fTextBold, Brushes.Black, x + 680, y)
+        y += 20
+        e.Graphics.DrawLine(pen, x, y, x + width, y)
+        y += 10
+
+        ' Filas de Turnos
+        For Each row As DataGridViewRow In dgvTurnos.Rows
+            If y > 950 Then
+                e.HasMorePages = True
+                Exit Sub
+            End If
+
+            Dim fecha As String = Convert.ToDateTime(row.Cells("fecha").Value).ToString("dd/MM/yyyy")
+            Dim hora As String = row.Cells("hora").Value.ToString()
+            Dim pac As String = row.Cells("ape_pac").Value.ToString() & ", " & row.Cells("nom_pac").Value.ToString()
+            Dim doc As String = row.Cells("ape_doc").Value.ToString() & ", " & row.Cells("nom_doc").Value.ToString()
+            Dim esp As String = row.Cells("especialidad").Value.ToString()
+            Dim est As String = row.Cells("estado").Value.ToString()
+
+            ' Limitar largo del texto
+            If pac.Length > 24 Then pac = pac.Substring(0, 22) & ".."
+            If doc.Length > 20 Then doc = doc.Substring(0, 18) & ".."
+
+            e.Graphics.DrawString(fecha, fText, Brushes.Black, x, y)
+            e.Graphics.DrawString(hora, fText, Brushes.Black, x + 90, y)
+            e.Graphics.DrawString(pac, fText, Brushes.Black, x + 160, y)
+            e.Graphics.DrawString(doc, fText, Brushes.Black, x + 380, y)
+            e.Graphics.DrawString(esp, fText, Brushes.Black, x + 560, y)
+            e.Graphics.DrawString(est, fText, Brushes.Black, x + 680, y)
+            y += 20
+        Next
+
+        y += 20
+        e.Graphics.DrawLine(pen, x, y, x + width, y)
+        y += 10
+        e.Graphics.DrawString("Sistema de Salud Mbororé - Reporte académico de turnos. - Posadas, Misiones", fFooter, Brushes.Gray, x + 160, y)
     End Sub
 End Class
